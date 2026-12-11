@@ -842,7 +842,8 @@ function imageOwned(id,c){
   const look=LOOKS.find(x=>x.id===id);
   return look?look.price===0||S.owned.includes(id)||c.autos.includes(id)||(look.hidden&&c.cards.length===CARDS.length):c.cards.includes(id);
 }
-function imageViewable(id){return id!=="l16"&&imageOwned(id,compute())}
+const PREVIEW_SHOW_ALL_IMAGES=true;
+function imageViewable(id){return PREVIEW_SHOW_ALL_IMAGES||(id!=="l16"&&imageOwned(id,compute()))}
 function imagePreview(id,name,context){return `<button type="button" class="image-view" data-view="${id}" data-view-context="${context}" aria-label="查看${esc(name)}完整大图">${imgTag(id,"",name)}<span class="view-hint" aria-hidden="true">查看大图 ↗</span></button>`}
 function imagePlaceholder(label){return `<div class="image-placeholder"><span aria-hidden="true">◇</span><span>${esc(label)}</span></div>`}
 const imageViewer=document.getElementById("imageViewer");
@@ -1050,11 +1051,11 @@ function render(){
   document.getElementById("streak").textContent=view.streakText;
   const L=LOOKS.find(x=>x.id===S.look)||LOOKS[0];
   if(!view.trusted){
-    document.getElementById("stage").innerHTML=(S.owned.includes(L.id)||L.price===0)?imgTag(L.id,"hero","当前造型："+L.name):imagePlaceholder("造型尚未解锁");
+    document.getElementById("stage").innerHTML=(PREVIEW_SHOW_ALL_IMAGES||S.owned.includes(L.id)||L.price===0)?imgTag(L.id,"hero","当前造型："+L.name):imagePlaceholder("造型尚未解锁");
     document.getElementById("lookname").textContent=L.name;
     document.getElementById("mood").textContent="验收数据不可用";
     document.getElementById("galcount").textContent="验收数据不可用，图鉴进度暂不作为最终结果";
-    document.getElementById("gallery").innerHTML=`<div class="note">验收数据不可用，图鉴暂不显示为已解锁或未解锁的最终结果。</div>`;
+    document.getElementById("gallery").innerHTML=PREVIEW_SHOW_ALL_IMAGES?CARDS.map(k=>`<div class="card">${imagePreview(k.id,k.name,"gallery")}<div class="cap"><b>${k.name}</b><span>${k.hint}</span></div></div>`).join(""):`<div class="note">验收数据不可用，图鉴暂不显示为已解锁或未解锁的最终结果。</div>`;
     document.getElementById("ltitle").textContent=view.titleText;
     document.getElementById("lnum").textContent=view.levelText;
     document.getElementById("lbar").style.width="0";
@@ -1065,8 +1066,8 @@ function render(){
     document.getElementById("lookname").textContent=L.name;
     document.getElementById("mood").textContent={star:"✨ 状态爆棚",smile:"🙂 状态不错",calm:"等待第一次打卡",sad:"😟 昨天没全勤…"}[c.mood];
     document.getElementById("galcount").textContent=`已收集 ${c.cards.length} / ${CARDS.length}，集齐 8/8 解锁特典「午夜特工」`;
-    document.getElementById("gallery").innerHTML=CARDS.map(k=>{const on=c.cards.includes(k.id);
-      return `<div class="card ${on?"":"locked"}">${on?imagePreview(k.id,k.name,"gallery"):imagePlaceholder("达成条件后解锁")}<div class="cap"><b>${on?k.name:"？？？"}</b><span>${k.hint}</span></div></div>`}).join("");
+    document.getElementById("gallery").innerHTML=CARDS.map(k=>{const on=c.cards.includes(k.id), shown=PREVIEW_SHOW_ALL_IMAGES||on;
+      return `<div class="card ${shown?"":"locked"}">${shown?imagePreview(k.id,k.name,"gallery"):imagePlaceholder("达成条件后解锁")}<div class="cap"><b>${shown?k.name:"？？？"}</b><span>${k.hint}</span></div></div>`}).join("");
     const lvIdx=c.lv-1, cur=LEVELS[lvIdx], nxt=LEVELS[lvIdx+1];
     document.getElementById("ltitle").textContent=TITLES[lvIdx];
     document.getElementById("lnum").textContent="LV "+c.lv;
@@ -1172,7 +1173,7 @@ function render(){
   // shop
   const all=!!(c&&c.cards.length===CARDS.length);
   const wkNow=Math.min(Math.max(weekOf(todayStr()),1),12);
-  document.getElementById("shop").innerHTML=LOOKS.filter(i=>!(i.id==="l16" && !S.owned.includes(i.id) && S.look!=="l16")).map(i=>{
+  document.getElementById("shop").innerHTML=LOOKS.filter(i=>PREVIEW_SHOW_ALL_IMAGES||!(i.id==="l16" && !S.owned.includes(i.id) && S.look!=="l16")).map(i=>{
     const auto=!!(c&&i.auto&&c.autos.includes(i.id)), own=i.price===0||S.owned.includes(i.id)||auto||(i.hidden&&all), worn=L.id===i.id;
     const open=i.wk?wkNow>=i.wk:false;
     let btn, lock="";
@@ -1183,8 +1184,8 @@ function render(){
     else if(i.auto){const have=i.id==="l13"?c.fitDays:i.id==="l14"?c.engDays:c.extrasDone, need=i.id==="l15"?5:30;btn=`<button disabled>${i.cond}${have} / ${need}</button>`;lock="达成条件解锁"}
     else if(!open){btn=`<button disabled>🪙 ${i.price}</button>`;lock=`第 ${i.wk} 周开放`}
     else btn=`<button data-buy="${i.id}" ${c.coins>=i.price&&canWrite?"":"disabled"}>🪙 ${i.price}</button>`;
-    const show=own||(!i.hidden&&open);
-    return `<div class="item ${show?"":"locked"}"><div class="ph">${show?(own&&!i.hidden?imagePreview(i.id,i.name,"wardrobe"):imgTag(i.id,"",i.name)):imagePlaceholder(i.hidden?"隐藏造型":"解锁后可查看")}${lock?`<span class="lk">🔒 ${lock}</span>`:""}</div><div class="n">${own||!i.hidden?i.name:"？？？"}</div><div class="d">${i.desc}</div>${btn}</div>`;
+    const show=PREVIEW_SHOW_ALL_IMAGES||own||(!i.hidden&&open);
+    return `<div class="item ${show?"":"locked"}"><div class="ph">${show?(PREVIEW_SHOW_ALL_IMAGES||(own&&!i.hidden)?imagePreview(i.id,i.name,"wardrobe"):imgTag(i.id,"",i.name)):imagePlaceholder(i.hidden?"隐藏造型":"解锁后可查看")}${lock?`<span class="lk">🔒 ${lock}</span>`:""}</div><div class="n">${PREVIEW_SHOW_ALL_IMAGES||own||!i.hidden?i.name:"？？？"}</div><div class="d">${i.desc}</div>${btn}</div>`;
   }).join("");
 
   // real rewards
