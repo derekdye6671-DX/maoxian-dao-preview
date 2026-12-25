@@ -5,7 +5,7 @@
   "use strict";
 
   const E = {};
-  E.APP_VERSION = "preview-v1.1-tech-20270104-r1";
+  E.APP_VERSION = "preview-v1.1-tech-20270104-r2";
   E.PLAN_VERSION = "v1.1-tech-2027-01-04-r1";
   E.STATE_VERSION = 2;
   /* 预览站必须使用与正式站不同的存档键。正式站为兼容历史进度仍使用 maoxian-dao-preview-*；
@@ -135,10 +135,10 @@
     {id:"l14", name:"英语旅人",   desc:"英语累计 30 天自动解锁", auto:x=>x.engDays>=30, cond:"英语 "},
     {id:"l15", name:"拓展探险家", desc:"完成 5 个拓展任务自动解锁", auto:x=>x.extrasDone>=5, cond:"拓展 "},
     {id:"l16", name:"午夜特工",   desc:"集齐图鉴 8/8 解锁的特典", hidden:true},
-    {id:"l17", name:"圣诞特典", desc:"圣诞老人主题节日特典", price:1500, wk:2, special:"holiday"},
-    {id:"l18", name:"新年特典", desc:"元旦 Happy New Year 特典", price:1600, wk:3, special:"holiday"},
-    {id:"l19", name:"春节特典", desc:"春节饺子铺特典", price:2000, wk:8, special:"holiday"},
-    {id:"l20", name:"元宵特典", desc:"元宵灯笼夜景特典", price:1700, wk:10, special:"holiday"},
+    {id:"l17", name:"圣诞特典", desc:"圣诞老人主题节日特典", price:1500, wk:2, special:"holiday", opensOn:"2026-12-21"},
+    {id:"l18", name:"新年特典", desc:"元旦 Happy New Year 特典", price:1600, wk:3, special:"holiday", opensOn:"2026-12-28"},
+    {id:"l19", name:"春节特典", desc:"春节饺子铺特典", price:2000, wk:8, special:"holiday", opensOn:"2027-02-01"},
+    {id:"l20", name:"元宵特典", desc:"元宵灯笼夜景特典", price:1700, wk:10, special:"holiday", opensOn:"2027-02-15"},
     {id:"l21", name:"电梯战神", desc:"电梯隐藏款", price:1600, wk:4, special:"secret"},
     {id:"l22", name:"蒙眼诱惑", desc:"蒙眼比耶隐藏款", price:1700, wk:6, special:"secret"},
     {id:"l23", name:"泳池春光", desc:"泳池边隐藏款", price:1800, wk:8, special:"secret"},
@@ -146,6 +146,11 @@
   ];
   E.LEGACY = {cap:120,phones:300,wizard:900,crown:2200,track:200,hoodie:450,cape:1200,staff:1100,robot:800,dragon:1600,stars:1000,
     shades:150,earrings:200,beret:400,fedora:900,trench:300,leather:500,suit:900,tech:1200,gown:1500,coffee:100,mic:250,camera:600,laptop:900,cat:350,dog:800,drone:1500,city:400,neon:700,sunset:1000,car:2000};
+  // 节日特典沿用平移前各周首日，普通造型仍按当前课程周开放。
+  E.lookOpen = function lookOpen(item, today){
+    if(item.opensOn) return today >= item.opensOn;
+    return !!item.wk && Math.max(1,Math.min(12,E.weekOf(today))) >= item.wk;
+  };
   E.CARDS = [
     {id:"c1", name:"第一次全勤", hint:"任意一天应做项全部完成", ok:x=>x.maxRun>=1},
     {id:"c2", name:"首条视频", hint:"完成一次「发一条视频」", ok:x=>x.pubs>=1},
@@ -656,14 +661,18 @@
     if(E.isDeferred(day) || (day>E.CYCLE_END && t.id==="cc")) return false;
     if(E.isPlanPause(day) && t.id==="cc") return false;
     if(E.isWeek0(day)) return false;
+    return requiredOnActiveDay(t, day, log);
+  };
+
+  function requiredOnActiveDay(t, day, log){
     if(E.isTaskExcused(t, day, log)) return false;
     if(day>=E.REV && t.id==="eng" && !((log||{})[day]||{}).eng && E.engDaysInWeek(day, day, log)>=5) return false;
     if(t.id==="finance"){
-      if(day<E.REV3 || E.isPlanPause(day) || E.isWeek0(day)) return false;
+      if(day<E.REV3) return false;
       if(!((log||{})[day]||{}).finance && E.financeDaysInWeek(day, day, log)>=E.financeQuota(day)) return false;
     }
     return true;
-  };
+  }
 
   E.isLeave = function isLeave(day, log){ return !!((log||{})[day] && (log||{})[day].leave); };
 
@@ -688,6 +697,16 @@
     if(E.isRecoveryMarked(day, log)) return false;
     const e = (log||{})[day];
     return E.rulesFor(day).filter(t=>E.required(t, day, log)).every(t=>E.done(t, e, day, maps));
+  };
+
+  // 仅供历史展示和导出。旧导出的全勤标记不参与计分、解锁或连击。
+  E.historicalFull = function historicalFull(day, log, maps){
+    const entry=(log||{})[day];
+    if(!entry || day>=E.START || E.isWeek0(day) || entry.leave || E.isRecoveryMarked(day,log)) return false;
+    if(entry.historicalFull===true) return true;
+    if(!E.isDeferred(day)) return E.dayFull(day,log,maps);
+    return E.rulesFor(day).filter(t=>requiredOnActiveDay(t,day,log))
+      .every(t=>E.done(t,entry,day,maps));
   };
 
   /* pause=中性缓冲日；leave=请假；protected=恢复保护；full=普通全勤；incomplete=普通日未全勤。 */
@@ -977,6 +996,7 @@
       if(!isObj(rec)) continue;
       const entry = {};
       if(rec.leave) entry.leave = true;
+      if(day<E.START && (rec.fullAttendance===true || rec.historicalFull===true)) entry.historicalFull=true;
       const tasks = isObj(rec.tasks) ? rec.tasks : {};
       for(const [id, t] of Object.entries(tasks)){
         if(!isObj(t)) continue;
@@ -1094,7 +1114,18 @@
   };
   /* 给 Grok / 普通分享的导出：去掉身体数据。完整备份仍含 fit，仅用户主动保存。 */
   E.makeSanitizedExport = function makeSanitizedExport(doc){
-    return E.stripFit(doc);
+    const out=E.stripFit(doc);
+    // tasks.fit 是晨练打卡，与私密的周身体测量 fit 同名。只保留打卡值和完成状态。
+    if(doc?.schema===E.CHECKINS_SCHEMA){
+      for(const [day,rec] of Object.entries(doc.days||{})){
+        const exercise=rec?.tasks?.fit;
+        if(!exercise || !E.validDate(day)) continue;
+        const value=exercise.value;
+        if(isBool(value) || isNum(value) || value===null)
+          out.days[day].tasks.fit={value,done:exercise.done===true};
+      }
+    }
+    return out;
   };
 
   /* ---------- 快照 / 回滚（只存在本机，不上传） ---------- */
@@ -1399,6 +1430,7 @@
       for(const day of Object.values(doc.days)){
         if(!isObj(day)) continue;
         day.fullAttendance = null;
+        day.historicalFull = null;
         day.attendance = null;
         if(isObj(day.tasks)){
           for(const task of Object.values(day.tasks)) nullOfficialDone(task);

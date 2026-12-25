@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>冒险岛</title>
 <meta name="description" content="冒险岛 V1.1 技术任务预览：2027.01.04–2027.03.28，Week 00 测试周 12/11–12/13。正式站另有地址。">
-<meta name="app-version" content="preview-v1.1-tech-20270104-r1">
+<meta name="app-version" content="preview-v1.1-tech-20270104-r2">
 <meta name="theme-color" content="#F3F7F3">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192-v2.png">
@@ -470,6 +470,11 @@ input,textarea,select{overflow-wrap:normal;word-break:normal;word-wrap:normal}
       <div class="dprog"><div class="bar"><i id="dbar" style="width:0"></i></div><span class="num" id="dcount"></span></div>
       <div id="tasks"></div>
       <div class="combo" id="combo"></div>
+      <details class="steps" id="attendanceHistory">
+        <summary>历史全勤 · 2027 年 1 月 4 日之前</summary>
+        <p>按原打卡与验收记录核对。只供回看，不计入新连击，不重复发放金币或 XP。</p>
+        <div id="fullDates"></div>
+      </details>
       <button class="linkbtn" id="leave">这天请假</button>
       <div id="recoveryRow" class="recovery-row" hidden>
         <span class="note">恢复保护：</span>
@@ -536,7 +541,7 @@ input,textarea,select{overflow-wrap:normal;word-break:normal;word-wrap:normal}
 
   <section class="panel" data-tab="me">
     <h2>版本与 36 周路线 <small>预览 V1.1</small></h2>
-    <p class="note">应用版本 <b>preview-v1.1-tech-20270104-r1</b>，计划版本 <b>v1.1-tech-2027-01-04-r1</b>，离线缓存 <b>maoxian-dao-v44-preview-v1.1-tech-20270104-r1</b>。四者（徽章、应用、计划、缓存）含义一致。本机存档键为 <b>maoxian-dao-v44-preview-*</b>，与正式站隔离。36 周路线 2027.01.04–2027.09.12，前 12 周至 03.28；12/11–12/13 为 Week 00 测试周（可预览与提前打卡，不计正式积分）。新周期计入任务每项 45 金币（含财务）；全勤 15 与七连 60 在新周期不另发；周验收不重复发奖。</p>
+    <p class="note">应用版本 <b>preview-v1.1-tech-20270104-r2</b>，计划版本 <b>v1.1-tech-2027-01-04-r1</b>，离线缓存 <b>maoxian-dao-v44-preview-v1.1-tech-20270104-r2</b>。四者（徽章、应用、计划、缓存）含义一致。本机存档键为 <b>maoxian-dao-v44-preview-*</b>，与正式站隔离。36 周路线 2027.01.04–2027.09.12，前 12 周至 03.28；12/11–12/13 为 Week 00 测试周（可预览与提前打卡，不计正式积分）。新周期计入任务每项 45 金币（含财务）；全勤 15 与七连 60 在新周期不另发；周验收不重复发奖。</p>
     <div class="track36" id="track36"></div>
     <p class="note">W12 毕业按 A1–A3 综合审计：知识理解 25、独立实操 40、项目证据与安全 25、市场反馈与复盘 10；通过线 80 分，核心实操及安全项必须通过，不得用其他分数抵消。不要求本周上架或凑满视频条数。</p>
   </section>
@@ -1230,6 +1235,11 @@ function render(){
   cb.className="combo"+(att==="full"?"":" off");
   const needCC=req.some(t=>t.id==="cc");
   cb.textContent=paused?"⏸ 缓冲日：不计入全勤；不算任务失败，不打断连续全勤。自愿完成的日常习惯仍按单项计奖（新周期不另发全勤奖）。":att==="leave"?"🛌 这天请假：不算全勤，也不打断连击；新周期不另发全勤金币":att==="protected"?"🛡 计划达成 / 恢复保护：连击不增加也不重置；新周期不另发全勤金币；未做的运动不发单项金币":n===req.length?"🎯 全勤达成！（新周期不另发 +15 金币，连击照记）":`应做 ${req.length} 项，已完成 ${n} 项${needCC?"；今日主任务验收后才算全勤":""}`;
+  const history=Object.keys(S.log).filter(d=>d<START && d<=today &&
+    E.historicalFull(d,S.log,{VD})).sort().reverse();
+  document.getElementById("fullDates").textContent=history.length?history.join(" · "):
+    ready?"暂无历史全勤记录":"验收数据暂不可用，部分记录无法核对";
+  if(paused && history.includes(viewDate)) cb.textContent="✓ 原计划历史全勤 · 本日暂停，不重复计奖或增加连击";
   const lb=document.getElementById("leave");lb.textContent=lv?"取消请假":"这天请假";lb.hidden=paused;lb.disabled=locked||!canWrite;
   const recRow=document.getElementById("recoveryRow");
   if(recRow){
@@ -1288,17 +1298,16 @@ function render(){
   }
   // shop
   const all=!!(c&&c.cards.length===CARDS.length);
-  const wkNow=Math.min(Math.max(weekOf(todayStr()),1),12);
   document.getElementById("shop").innerHTML=LOOKS.filter(i=>PREVIEW_SHOW_ALL_IMAGES||!(i.id==="l16" && !S.owned.includes(i.id) && S.look!=="l16")).map(i=>{
     const auto=!!(c&&i.auto&&c.autos.includes(i.id)), own=i.price===0||S.owned.includes(i.id)||auto||(i.hidden&&all), worn=L.id===i.id;
-    const open=i.wk?wkNow>=i.wk:false;
+    const open=E.lookOpen(i,today);
     let btn, lock="";
     if(worn) btn=`<button class="worn" disabled>当前造型</button>`;
     else if(own) btn=`<button class="eq" data-eq="${i.id}" ${canWrite?"":"disabled"}>换上</button>`;
     else if(!c){btn=`<button disabled>验收数据不可用</button>`;lock="金币暂不可结算"}
     else if(i.hidden){btn=`<button disabled>集齐图鉴解锁</button>`;lock="隐藏款"}
     else if(i.auto){const have=i.id==="l13"?c.fitDays:i.id==="l14"?c.engDays:c.extrasDone, need=i.id==="l15"?5:30;btn=`<button disabled>${i.cond}${have} / ${need}</button>`;lock="达成条件解锁"}
-    else if(!open){btn=`<button disabled>🪙 ${i.price}</button>`;lock=`第 ${i.wk} 周开放`}
+    else if(!open){btn=`<button disabled>🪙 ${i.price}</button>`;lock=i.opensOn?i.opensOn+" 开放":`第 ${i.wk} 周开放`}
     else btn=`<button data-buy="${i.id}" ${c.coins>=i.price&&canWrite?"":"disabled"}>🪙 ${i.price}</button>`;
     const show=PREVIEW_SHOW_ALL_IMAGES||own||(!i.hidden&&open);
     return `<div class="item ${show?"":"locked"}"><div class="ph">${show?(PREVIEW_SHOW_ALL_IMAGES||(own&&!i.hidden)?imagePreview(i.id,i.name,"wardrobe"):imgTag(i.id,"",i.name)):imagePlaceholder(i.hidden?"隐藏造型":"解锁后可查看")}${lock?`<span class="lk">🔒 ${lock}</span>`:""}</div><div class="n">${PREVIEW_SHOW_ALL_IMAGES||own||!i.hidden?i.name:"？？？"}</div><div class="d">${i.desc}</div>${btn}</div>`;
@@ -1401,7 +1410,7 @@ document.addEventListener("click",ev=>{
   if(b.dataset.tc){const id=b.dataset.tc;if(!TMP[id])return;mutate(()=>{TMP[id].done=!TMP[id].done},TMP[id].done?null:"临时任务完成 ✓");return}
   if(b.dataset.tdel){const id=b.dataset.tdel;if(!TMP[id]||!window.confirm(`删除临时任务「${TMP[id].name}」？`))return;mutate(()=>{delete TMP[id];delete SUB["t_"+id]},"已删除");return}
   if(b.dataset.real){const r=b.dataset.real;mutate(()=>{const o=S.real[r]||(S.real[r]={});o.done=true;syncPro()},"已记为兑现，好好享受！");return}
-  if(b.dataset.buy){if(!rewardsReady()){toast("验收数据不可用，暂时不能用金币购买");return;}const it=LOOKS.find(i=>i.id===b.dataset.buy);if(!it||S.owned.includes(it.id)||compute().coins<it.price)return;
+  if(b.dataset.buy){if(!rewardsReady()){toast("验收数据不可用，暂时不能用金币购买");return;}const it=LOOKS.find(i=>i.id===b.dataset.buy);if(!it||!E.lookOpen(it,todayStr())||S.owned.includes(it.id)||compute().coins<it.price)return;
     mutate(()=>{S.spent+=it.price;S.owned.push(it.id);S.look=it.id;syncPro()},`解锁新造型「${it.name}」`);return}
   if(b.dataset.eq){const it=LOOKS.find(i=>i.id===b.dataset.eq);mutate(()=>{S.look=it.id;syncPro()},`换上「${it.name}」`);return}
 });
@@ -1433,7 +1442,7 @@ function buildExport(){
     const tasks={};
     for(const t of rules){tasks[t.id]=t.kind==="v"?{submitted:!!subOfDay(d),verified:VD[d]||null,done:!!VD[d]}:{value:e[t.id]??null,done:done(t,e,d)}}
     if(d>=REV) for(const t of LEGACY_EXTRA) if(e[t.id]!=null) tasks[t.id]={value:e[t.id],done:done(t,e,d),legacy:true};
-    days[d]={period:E.pauseLabel(d),week:weekOf(d),rules:d<REV?"old":"new",tasks,fullAttendance:dayFull(d),leave:isLeave(d),attendance:E.dayAttendance(d,S.log,{V,VG,VD,VM,VE,VT})}}
+    days[d]={period:E.pauseLabel(d),week:weekOf(d),rules:d<REV?"old":"new",tasks,fullAttendance:dayFull(d),historicalFull:E.historicalFull(d,S.log,{VD}),leave:isLeave(d),attendance:E.dayAttendance(d,S.log,{V,VG,VD,VM,VE,VT})}}
   const weeks={};
   for(let w=1;w<=12;w++){const e=S.weekly[w]||{}, o={};
     for(const t of weeklyFor(w)){o[t.id]=t.who==="claude"?{submitted:!!subOf("w"+w+"_"+t.id),verified:claudeOK(t.id,w)||null,done:!!claudeOK(t.id,w)}:{done:!!e[t.id]}}

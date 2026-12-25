@@ -291,6 +291,34 @@ prior['d_2027-01-04']={status:'pass',reply:'复用'};
 eq('same lesson paid once',E.compute({local:moved,verifiedItems:prior,plan,today:E.START}).xp,135);
 eq('W03 finance quota',E.financeProgressLabel('2027-01-18',{}),'财务 0/5');
 eq('Spring Festival and Lantern Festival',plan.WEEKS.flatMap((w,i)=>w.hol?[i+1]:[]),[5,7]);
+for(const [id,date] of Object.entries({l17:'2026-12-21',l18:'2026-12-28',l19:'2027-02-01',l20:'2027-02-15'})){
+  ok(id+' locked before original date',!E.lookOpen(byId[id],E.addDays(date,-1)));
+  ok(id+' opens on original date',E.lookOpen(byId[id],date));
+}
+ok('ordinary week 2 look follows shifted course',!E.lookOpen(byId.l2,'2027-01-10') && E.lookOpen(byId.l2,'2027-01-11'));
+const archiveDay='2026-12-14';
+const archive=E.emptyLocal();
+archive.log[archiveDay]={fit:true,steps:12000,diet:true,eng:true,str:true,finance:true};
+const archiveItems={};
+archiveItems['d_'+archiveDay]={status:'pass',reply:'历史验收'};
+const archiveMaps=E.deriveVerifiedMaps(archiveItems);
+ok('verified prior full day visible',E.historicalFull(archiveDay,archive.log,archiveMaps));
+ok('missing verification not full',!E.historicalFull(archiveDay,archive.log,{VD:{}}));
+ok('leave excluded',!E.historicalFull(archiveDay,{[archiveDay]:{...archive.log[archiveDay],leave:true}},archiveMaps));
+eq('history keeps pause',E.dayAttendance(archiveDay,archive.log,archiveMaps),'pause');
+const archiveScore=local=>E.compute({local,verifiedItems:archiveItems,plan,today:E.START});
+eq('no historical streak',archiveScore(archive).maxRun,0);
+eq('single task payments only',archiveScore(archive).xp,315);
+const oldExport=JSON.parse(readFileSync(join(root,'tests/fixtures/checkins-v1-ok.json'),'utf8'));
+const importedHistory=E.migrateBackup(oldExport).state;
+ok('old exported attendance retained',E.historicalFull('2026-11-09',importedHistory.log,{}));
+const withHistory=archiveScore(importedHistory);
+delete importedHistory.log['2026-11-09'].historicalFull;
+eq('display flag has no economic effect',archiveScore(importedHistory),withHistory);
+const cleanHistory=E.makeSanitizedExport({schema:E.CHECKINS_SCHEMA,fit:{3:{waist:80}},
+  days:{[archiveDay]:{tasks:{fit:{value:true,done:true,weight:70}}}}});
+eq('exercise check-in survives sharing',cleanHistory.days[archiveDay].tasks.fit,{value:true,done:true});
+ok('body measurements remain private',!E.hasFitValues(cleanHistory) && !cleanHistory.fit);
 
 console.log('RESULT' , {passed, failed});
 if (failed) { console.log(failures.join('\n')); process.exit(1); }

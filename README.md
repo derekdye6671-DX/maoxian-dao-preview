@@ -4,7 +4,7 @@
 
 - **本预览地址：** https://derekdye6671-dx.github.io/maoxian-dao-preview/
 - **正式站：** https://derekdye6671-dx.github.io/maoxian-dao/
-- **应用版本：** preview-v1.1-tech-20270104-r1
+- **应用版本：** preview-v1.1-tech-20270104-r2
 - **计划版本：** v1.1-tech-2027-01-04-r1
 - **存档键：** maoxian-dao-v44-preview-*（与正式站 maoxian-dao-preview-* 隔离）
 
