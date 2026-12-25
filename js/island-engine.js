@@ -5,8 +5,8 @@
   "use strict";
 
   const E = {};
-  E.APP_VERSION = "preview-v1.1-tech-20261211-r2";
-  E.PLAN_VERSION = "v1.1-tech-2026-12-11-r2";
+  E.APP_VERSION = "preview-v1.1-tech-20270104-r1";
+  E.PLAN_VERSION = "v1.1-tech-2027-01-04-r1";
   E.STATE_VERSION = 2;
   /* 预览站必须使用与正式站不同的存档键。正式站为兼容历史进度仍使用 maoxian-dao-preview-*；
      本 V1.1 技术任务预览沿用 maoxian-dao-v44-preview-*，避免同 Origin 下污染正式站或上一版预览。
@@ -28,12 +28,17 @@
   E.CHECKINS_SCHEMA = "quest12-checkins/v1";
   E.VERIFIED_SCHEMA = "quest-island-verified/v1";
 
-  /* V1.1 新周期：正式 Week01 从 2026-12-14 起共 84 天，至 2027-03-07。
+  /* V1.1 新周期：正式 Week01 从 2027-01-04 起共 84 天，至 2027-03-28。
      Week00（12/11–12/13）为测试周，可展示任务但不计正式积分。
      历史缓冲期常量保留，仅用于解读旧验收编号，不再作为新周期暂停日。 */
-  E.START = "2026-12-14";
-  E.CYCLE_START = "2026-12-14";
-  E.CYCLE_END = "2027-03-07";
+  // 计分和历史验收按实际日期保留，课程起点单独调整。
+  E.REWARD_START = "2026-12-14";
+  E.MOVE_START = "2026-12-25";
+  E.TRACK_END = "2027-09-12";
+  E.isDeferred = day => day >= E.REWARD_START && day < E.START;
+  E.START = "2027-01-04";
+  E.CYCLE_START = "2027-01-04";
+  E.CYCLE_END = "2027-03-28";
   E.WEEK0_START = "2026-12-11";
   E.WEEK0_END = "2026-12-13";
   E.REV = "2026-11-11";
@@ -209,7 +214,7 @@
     return Math.round((p(b)-p(a))/864e5);
   };
   E.isPlanPause = function isPlanPause(day){
-    return E.PLAN_PAUSES.some(p => p.date === day);
+    return E.isDeferred(day) || E.PLAN_PAUSES.some(p => p.date === day);
   };
   E.isWeek0 = function isWeek0(day){
     return !!day && day >= E.WEEK0_START && day <= E.WEEK0_END;
@@ -260,6 +265,7 @@
   };
   E.pauseLabel = function pauseLabel(day){
     if (E.isWeek0(day)) return "Week 00 测试周";
+    if(E.isDeferred(day)) return day<E.MOVE_START ? "计划延期历史" : "电脑迁移特殊期";
     const p = E.PLAN_PAUSES.find(x => x.date === day);
     return p ? p.label : "";
   };
@@ -279,7 +285,7 @@
      七天缓冲的 pauseOffset 会把这些日子映射回第 3 周的计划日。 */
   E.weekOf = function weekOf(s){
     if (E.isWeek0(s)) return 0;
-    if (s > E.planEnd()) return 13;
+    if (s > E.TRACK_END) return 37;
     if (s < E.START) return 0;
     return Math.floor(E.diffDays(E.START, E.planDate(s))/7)+1;
   };
@@ -291,13 +297,13 @@
   E.originalPlanDate = function originalPlanDate(day){
     if (!day || day <= "2026-11-25") return day;
     if (day >= E.BUFFER_START && day <= E.BUFFER_END) return null;
-    if (day >= E.CYCLE_START) return day;
+    if (day >= E.REWARD_START) return day;
     if (day >= "2026-12-03") return E.addDays(day, -E.TASK_SHIFT_DAYS);
     return day;
   };
   E.officialVerifiedDay = function officialVerifiedDay(day){
     if (!day || day <= "2026-11-25") return day;
-    if (day >= E.CYCLE_START) return day;
+    if (day >= E.REWARD_START) return day;
     if (day >= E.BUFFER_START && day <= E.BUFFER_END) return null;
     if (day === "2026-12-03") return "2026-11-26";
     if (day >= "2026-12-04") return E.addDays(day, -6);
@@ -309,11 +315,16 @@
   E.canonicalVerifiedDay = function canonicalVerifiedDay(officialDay){
     if (!officialDay || officialDay <= "2026-11-25") return officialDay;
     /* 新周期验收编号与日历日一致，不再做旧缓冲期 +6 映射。 */
-    if (officialDay >= E.CYCLE_START) return officialDay;
+    if (officialDay >= E.REWARD_START) return officialDay;
     if (officialDay === "2026-11-27") return officialDay;
     if (officialDay === "2026-11-26") return "2026-12-03";
     if (officialDay >= "2026-11-28") return E.addDays(officialDay, 6);
     return officialDay;
+  };
+  E.priorLessonDay = function priorLessonDay(day){
+    if(!E.isCycleDay(day)) return null;
+    const old=E.addDays(day,-E.diffDays(E.REWARD_START,E.START));
+    return E.isDeferred(old)?old:null;
   };
   E.dayVerifyKey = function dayVerifyKey(day){
     if (!day || E.isPlanPause(day) || E.isWeek0(day)) return null;
@@ -345,7 +356,7 @@
     return DAYS[w-1][(new Date(y, m-1, d).getDay()+6)%7];
   };
   E.weekSpan = function weekSpan(w){
-    const end = E.planEnd();
+    const end = E.TRACK_END;
     let first=null, last=null, pauses=[];
     for (let d=E.START; d<=end; d=E.addDays(d,1)){
       if (E.weekOf(d)===w){
@@ -532,7 +543,7 @@
 
   E.done = function done(t, e, day, maps){
     if(t.kind==="v"){
-      if(E.isPlanPause(day)) return false;
+      if(E.isPlanPause(day) && !E.isDeferred(day)) return false;
       if(e && (e.rest_excused || e.health_excused) && E.isTaskExcused(t, day, {[day]:e})) return false;
       return !!(maps && maps.VD && maps.VD[day]);
     }
@@ -543,11 +554,15 @@
     return t.kind==="t" ? (Number(v)||0)>=t.goal : !!v;
   };
 
+  // 迁移期各自然周独立统计，不把所有第 0 周记录相加。
+  function habitWeek(day){
+    return day >= E.REWARD_START ? Math.floor(E.diffDays(E.START,day)/7)+1 : E.weekOf(day);
+  }
   E.engDaysInWeek = function engDaysInWeek(day, exclude, log){
-    const w = E.weekOf(day);
+    const w = habitWeek(day);
     let n=0;
     for(const [d,e] of Object.entries(log||{})){
-      if(d!==exclude && E.weekOf(d)===w && e && e.eng) n++;
+      if(d!==exclude && habitWeek(d)===w && (day<E.REWARD_START)===(d<E.REWARD_START) && e && e.eng) n++;
     }
     return n;
   };
@@ -557,17 +572,17 @@
     return E.weekOf(day)===3 ? 4 : 5;
   };
   E.financeDaysInWeek = function financeDaysInWeek(day, exclude, log){
-    const w = E.weekOf(day);
+    const w = habitWeek(day);
     let n=0;
     for(const [d,e] of Object.entries(log||{})){
-      if(d===exclude || d<E.REV3 || E.isPlanPause(d)) continue;
-      if(E.weekOf(d)===w && e && e.finance) n++;
+      if(d===exclude || d<E.REV3 || (E.isPlanPause(d) && !E.isDeferred(d))) continue;
+      if(habitWeek(d)===w && (day<E.REWARD_START)===(d<E.REWARD_START) && e && e.finance) n++;
     }
     return n;
   };
   E.financeProgressLabel = function financeProgressLabel(day, log){
     const n = E.financeDaysInWeek(day, null, log);
-    if (E.weekOf(day)===3) return "财务 "+n+"/4（过渡周）";
+    if (E.financeQuota(day)===4) return "财务 "+n+"/4（过渡周）";
     return "财务 "+n+"/5";
   };
 
@@ -638,6 +653,7 @@
   };
 
   E.required = function required(t, day, log){
+    if(E.isDeferred(day) || (day>E.CYCLE_END && t.id==="cc")) return false;
     if(E.isPlanPause(day) && t.id==="cc") return false;
     if(E.isWeek0(day)) return false;
     if(E.isTaskExcused(t, day, log)) return false;
@@ -727,9 +743,17 @@
     const add=(c,k)=>{ coins+=c; stats[k]+=c; };
     const log = S.log;
     for(const day of new Set([...Object.keys(log), ...Object.keys(maps.VD)])){
-      if(!E.isCycleDay(day) || E.isWeek0(day)) continue;
+      if(!E.isCycleDay(day) && !E.isDeferred(day)) continue;
       const e = log[day];
-      for(const t of E.rulesFor(day)) if(E.done(t,e,day,maps)) add(t.coin, t.stat);
+      for(const t of E.rulesFor(day)){
+        if(!E.done(t,e,day,maps)) continue;
+        // 原前三周已验收的同一课可复用，保留原日入账，不在新日再发。
+        if(t.id==="cc" && E.isCycleDay(day)){
+          const old=E.priorLessonDay(day);
+          if(old && E.done(t,log[old],old,maps)) continue;
+        }
+        add(t.coin, t.stat);
+      }
     }
     const bossW=[];
     for(let wk=1; wk<=12; wk++){
@@ -748,9 +772,9 @@
     let lv=0; while(lv+1<E.LEVELS.length && xp>=E.LEVELS[lv+1]) lv++;
     const pubs = Object.values(S.weekly).filter(e=>e&&e.pub).length + Object.keys(maps.VM).filter(w=>+w>=4 && maps.VM[w].content).length;
     const lastFull = E.dayFull(today, log, maps) || E.dayFull(E.addDays(today,-1), log, maps);
-    const mood = streak>=7?"star":streak>=1?"smile":(Object.keys(log).length&&!lastFull?"sad":"calm");
+    const mood = E.isDeferred(today)?"calm":streak>=7?"star":streak>=1?"smile":(Object.keys(log).length&&!lastFull?"sad":"calm");
     const cnt = id => Object.keys(log).filter(day=>{
-      if(!E.isCycleDay(day) || E.isWeek0(day)) return false;
+      if(!E.isCycleDay(day) && !E.isDeferred(day)) return false;
       const t=E.rulesFor(day).find(r=>r.id===id);
       return t && E.done(t, log[day], day, maps);
     }).length;
@@ -863,7 +887,7 @@
             }
           }
         }
-        if(v.week!=null && (!isNum(v.week) || v.week<1 || v.week>12)) errPush(errors, "「"+k+"」的周次无效");
+        if(v.week!=null && (!Number.isInteger(v.week) || ((v.week<1 || v.week>12) && v.week!==E.weekOf(k)))) errPush(errors, "「"+k+"」的周次无效");
       });
     }
     if(obj.weeks!=null){
@@ -973,7 +997,10 @@
       if(rec.pub && rec.pub.done) row.pub = true;
       if(rec.review && rec.review.done) row.review = true;
       if(rec.swim && rec.swim.done) row.swim = true;
-      if(Object.keys(row).length) wk[w] = row;
+      if(Object.keys(row).length){
+        if(obj.plan && obj.plan.start===E.START) wk[w]={cur:row};
+        else wk[w]=row;
+      }
       const extras = Array.isArray(rec.extra) ? rec.extra : [];
       for(const item of extras){
         if(!item) continue;
@@ -1005,6 +1032,7 @@
       look: isStr(wardrobe.current) ? wardrobe.current : "l1",
       spent: isNum(totals.spent) ? totals.spent : 0
     };
+    if(isNum(totals.spentBase) && totals.spentBase>=0 && totals.spentBase<=pro.spent) pro.spentBase=totals.spentBase;
     const fixed = E.repairDup(pro);
     const state = E.normalizeLocal({ log, wk, ex, sub, pro: fixed.pro, pr:{}, tmp:{}, fit:{} });
     return { state, refund: fixed.refund };
